@@ -36,17 +36,71 @@ def strip_comment(line: str) -> str:
     return "".join(out).strip()
 
 
-def logical_commands(text: str) -> list[tuple[int,str]]:
-    commands=[]; buf=""; start=1
-    for lineno,raw in enumerate(text.splitlines(),1):
-        line=strip_comment(raw)
-        if not line: continue
-        if not buf: start=lineno
+def command_segments(text: str) -> list[tuple[int, str]]:
+    """Separate top-level commands, leaving Tcl substitutions unevaluated."""
+    segments = []
+    start = 0
+    quotes = [False]
+    braces = 0
+    escaped = False
+    for i, ch in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if braces:
+            if ch == "{":
+                braces += 1
+            elif ch == "}":
+                braces -= 1
+            continue
+        if ch == '"':
+            quotes[-1] = not quotes[-1]
+        elif ch == "{" and not quotes[-1]:
+            braces = 1
+        elif ch == "[":
+            quotes.append(False)
+        elif ch == "]" and len(quotes) > 1 and not quotes[-1]:
+            quotes.pop()
+        elif ch == ";" and len(quotes) == 1 and not quotes[0]:
+            segments.append((start, text[start:i]))
+            start = i + 1
+    segments.append((start, text[start:]))
+    return segments
+
+
+def logical_commands(text: str) -> list[tuple[int, str]]:
+    commands = []
+    buf = ""
+    line_offsets = []
+
+    def finish() -> None:
+        for offset, segment in command_segments(buf):
+            cmd = segment.lstrip()
+            if not cmd:
+                continue
+            if cmd.startswith("#"):
+                break  # A comment after a separator consumes the remaining line.
+            first = offset + len(segment) - len(cmd)
+            lineno = next(line for begin, line in reversed(line_offsets) if begin <= first)
+            commands.append((lineno, re.sub(r"\s+", " ", cmd).strip()))
+
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = strip_comment(raw)
+        if not line:
+            continue
+        line_offsets.append((len(buf), lineno))
         if line.endswith("\\"):
-            buf += line[:-1] + " "; continue
+            buf += line[:-1] + " "
+            continue
         buf += line
-        commands.append((start,re.sub(r"\s+"," ",buf).strip())); buf=""
-    if buf: commands.append((start,re.sub(r"\s+"," ",buf).strip()))
+        finish()
+        buf = ""
+        line_offsets.clear()
+    if buf:
+        finish()
     return commands
 
 
