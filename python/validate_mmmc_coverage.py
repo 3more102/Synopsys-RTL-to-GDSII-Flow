@@ -95,14 +95,20 @@ def audit(root: Path, data: dict[str, Any], policy: dict[str, Any], require_enab
         if policy.get("require_corner_library_for_enabled_scenario", True):
             if not lib:
                 findings.append(Finding("ERROR", "ENABLED_SCENARIO_NO_LIBRARY", f"Corner '{corner_name}' has no real PVT library configured.", sc_name))
-            elif not resolve_file(root, lib).exists():
-                findings.append(Finding("ERROR", "CORNER_LIBRARY_MISSING", f"Configured corner library does not exist: {lib}", sc_name))
+            else:
+                library_path = resolve_file(root, lib)
+                if not library_path.exists():
+                    findings.append(Finding("ERROR", "CORNER_LIBRARY_MISSING", f"Configured corner library does not exist: {lib}", sc_name))
+                elif not library_path.is_file():
+                    findings.append(Finding("ERROR", "CORNER_LIBRARY_NOT_FILE", f"Configured corner library is not a regular file: {lib}", sc_name))
         purpose = str(corner.get("purpose", "")).strip().lower()
         if mode_name in coverage and purpose:
             coverage[mode_name].add(purpose)
         expected = str(expected_rc.get(purpose, "")).strip().lower()
         actual_rc = str(corner.get("rc", "")).strip().lower()
-        if expected and actual_rc and actual_rc != expected:
+        if expected and not actual_rc:
+            findings.append(Finding("ERROR", "RC_ROLE_MISSING", f"Corner purpose '{purpose}' requires RC role '{expected}', but none is configured.", corner_name))
+        elif expected and actual_rc != expected:
             findings.append(Finding("ERROR", "RC_ROLE_MISMATCH", f"Corner purpose '{purpose}' expects RC role '{expected}' but corner uses '{actual_rc}'.", corner_name))
         if require_evidence and purpose in templates:
             rel = templates[purpose].format(scenario=sc_name, mode=mode_name, corner=corner_name)
