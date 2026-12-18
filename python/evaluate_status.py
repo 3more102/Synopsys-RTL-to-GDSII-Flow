@@ -10,8 +10,14 @@ hold_report=text(ROOT/'reports'/'signoff'/'hold.rpt')
 
 def write(name,status,detail):
     (STATUS/f'{name}.status').write_text(f'stage={name}\nstatus={status}\ndetail={detail}\n')
-setup_wns=first_float([r'Setup\s+WNS\s*[:=]?\s*(-?[\d.]+)',r'WNS\s*[:=]?\s*(-?[\d.]+)'],summary)
-setup_tns=first_float([r'Setup\s+TNS\s*[:=]?\s*(-?[\d.]+)',r'TNS\s*[:=]?\s*(-?[\d.]+)'],summary)
+def setup_metric(label):
+    # Keep the legacy unqualified format, but only at the beginning of a
+    # metric row. A "Hold WNS/TNS" row must never count as setup evidence.
+    field = rf'{label}[ \t]*[:=]?[ \t]*(-?[\d.]+)'
+    return first_float([rf'^[ \t]*Setup[ \t]+{field}', rf'^[ \t]*{field}'], summary)
+
+setup_wns=setup_metric('WNS')
+setup_tns=setup_metric('TNS')
 if setup_wns is None: setup_wns=slack_from_timing(setup_report)
 hold_wns=first_float([r'Hold\s+WNS\s*[:=]?\s*(-?[\d.]+)',r'Hold.*?Worst.*?Slack\s*[:=]?\s*(-?[\d.]+)'],summary)
 hold_tns=first_float([r'Hold\s+TNS\s*[:=]?\s*(-?[\d.]+)'],summary)
